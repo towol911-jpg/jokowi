@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pixel Snake HD - Retro Arcade</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        :root {
+            --bg-color: #0d1117;
+            --grid-color: #1f2937;
+            --snake-color: #00ff9d;
+            --snake-head: #bdffd9;
+            --food-color: #ff3864;
+            --text-color: #e5e7eb;
+            --accent-color: #3b82f6;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Press Start 2P', cursive;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none; /* Mencegah scroll di HP */
+        }
+
+        /* Efek Scanline CRT */
+        body::after {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+            z-index: 2;
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+        }
+
+        #game-container {
+            position: relative;
+            border: 4px solid var(--grid-color);
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(0, 255, 157, 0.2);
+            background-color: #000;
+        }
+
+        canvas {
+            display: block;
+            image-rendering: pixelated; /* Memastikan tampilan pixel tajam */
+        }
+
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 10;
+            text-align: center;
+            transition: opacity 0.3s;
+        }
+
+        .hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        h1 {
+            font-size: 24px;
+            color: var(--snake-color);
+            text-shadow: 2px 2px 0px #005f3a;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        p {
+            font-size: 10px;
+            margin-bottom: 30px;
+            color: #9ca3af;
+            line-height: 1.8;
+        }
+
+        .btn {
+            background: var(--accent-color);
+            border: none;
+            padding: 15px 30px;
+            color: white;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 12px;
+            cursor: pointer;
+            border-bottom: 4px solid #1d4ed8;
+            border-radius: 4px;
+            transition: transform 0.1s;
+        }
+
+        .btn:active {
+            transform: translateY(4px);
+            border-bottom: 0px;
+        }
+
+        .stats-bar {
+            width: 100%;
+            max-width: 400px;
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 12px;
+            z-index: 5;
+        }
+
+        /* Kontrol Mobile (D-Pad) */
+        #mobile-controls {
+            display: none; /* Default hidden di PC */
+            margin-top: 20px;
+            grid-template-columns: repeat(3, 60px);
+            grid-template-rows: repeat(2, 60px);
+            gap: 10px;
+            z-index: 20;
+        }
+
+        .d-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: white;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        
+        .d-btn:active {
+            background: rgba(0, 255, 157, 0.3);
+            border-color: var(--snake-color);
+        }
+
+        .d-up { grid-column: 2; grid-row: 1; }
+        .d-left { grid-column: 1; grid-row: 2; }
+        .d-down { grid-column: 2; grid-row: 2; }
+        .d-right { grid-column: 3; grid-row: 2; }
+
+        @media (max-width: 768px) {
+            #mobile-controls {
+                display: grid;
+            }
+            canvas {
+                width: 90vw; /* Responsif di mobile */
+                height: auto;
+            }
+            .stats-bar {
+                width: 90vw;
+            }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="stats-bar">
+        <span>SKOR: <span id="score">0</span></span>
+        <span>TERTINGGI: <span id="high-score">0</span></span>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="ui-layer">
+            <h1>PIXEL SNAKE<br>HD</h1>
+            <p>Gunakan Panah Keyboard<br>atau Tombol Layar</p>
+            <button class="btn" onclick="startGame()">MULAI GAME</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="ui-layer hidden">
+            <h1 style="color: var(--food-color);">GAME OVER</h1>
+            <p>Skor Akhir: <span id="final-score">0</span></p>
+            <button class="btn" onclick="resetGame()">MAIN LAGI</button>
+        </div>
+    </div>
+
+    <!-- Mobile D-Pad -->
+    <div id="mobile-controls">
+        <div class="d-btn d-up" ontouchstart="handleMobileInput('ArrowUp', event)">▲</div>
+        <div class="d-btn d-left" ontouchstart="handleMobileInput('ArrowLeft', event)">◀</div>
+        <div class="d-btn d-down" ontouchstart="handleMobileInput('ArrowDown', event)">▼</div>
+        <div class="d-btn d-right" ontouchstart="handleMobileInput('ArrowRight', event)">▶</div>
+    </div>
+
+    <script>
+        // --- Konfigurasi Game ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const GRID_SIZE = 20; // Ukuran 1 kotak pixel
+        const TILE_COUNT = canvas.width / GRID_SIZE;
+        const GAME_SPEED = 100; // Milidetik per langkah (semakin kecil semakin cepat)
+
+        // --- State Game ---
+        let snake = [];
+        let food = { x: 10, y: 10 };
+        let dx = 0;
+        let dy = 0;
+        let score = 0;
+        let highScore = localStorage.getItem('snakeHighScore') || 0;
+        let gameInterval;
+        let isGameRunning = false;
+        let particles = []; // Untuk efek ledakan
+
+        // Update High Score Display Awal
+        document.getElementById('high-score').innerText = highScore;
+
+        // --- Audio System (Synthesizer Sederhana) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            const now = audioCtx.currentTime;
+
+            if (type === 'eat') {
+                // Suara "Bloop" naik
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
+                gainNode.gain.setValueAtTime(0.1, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'die') {
+                // Suara "Crash" turun
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(200, now);
+                osc.frequency.exponentialRampToValueAtTime(50, now + 0.3);
+                gainNode.gain.setValueAtTime(0.2, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else if (type === 'move') {
+                // Suara "Tik" kecil
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(150, now);
+                gainNode.gain.setValueAtTime(0.03, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.05);
+                osc.start(now);
+                osc.stop(now + 0.05);
+            }
+        }
+
+        // --- Logika Game ---
+
+        function initGame() {
+            snake = [
+                { x: 10, y: 10 },
+                { x: 9, y: 10 },
+                { x: 8, y: 10 }
+            ];
+            dx = 1; // Mulai bergerak ke kanan
+            dy = 0;
+            score = 0;
+            updateScore();
+            spawnFood();
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            initGame();
+            isGameRunning = true;
+            if (gameInterval) clearInterval(gameInterval);
+            gameInterval = setInterval(gameLoop, GAME_SPEED);
+            requestAnimationFrame(renderLoop); // Loop terpisah untuk animasi halus (partikel)
+        }
+
+        function resetGame() {
+            document.getElementById('game-over-screen').classList.add('hidden');
+            startGame();
+        }
+
+        function gameOver() {
+            isGameRunning = false;
+            clearInterval(gameInterval);
+            playSound('die');
+            
+            // Cek High Score
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('snakeHighScore', highScore);
+                document.getElementById('high-score').innerText = highScore;
+            }
+
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('game-over-screen').classList.remove('hidden');
+        }
+
+        function spawnFood() {
+            food.x = Math.floor(Math.random() * TILE_COUNT);
+            food.y = Math.floor(Math.random() * TILE_COUNT);
+            
+            // Pastikan makanan tidak muncul di badan ular
+            snake.forEach(part => {
+                if (part.x === food.x && part.y === food.y) spawnFood();
+            });
+        }
+
+        // --- Core Loop ---
+
+        function gameLoop() {
+            if (!isGameRunning) return;
+
+            // Gerakan Kepala
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+            // Cek Tabrakan Dinding
+            if (head.x < 0 || head.x >= TILE_COUNT || head.y < 0 || head.y >= TILE_COUNT) {
+                gameOver();
+                return;
+            }
+
+            // Cek Tabrakan Diri Sendiri
+            for (let i = 0; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            snake.unshift(head); // Tambah kepala baru
+
+            // Cek Makan
+            if (head.x === food.x && head.y === food.y) {
+                score += 10;
+                updateScore();
+                playSound('eat');
+                createParticles(head.x * GRID_SIZE + GRID_SIZE/2, head.y * GRID_SIZE + GRID_SIZE/2, '#ff3864');
+                spawnFood();
+                // Getar di HP jika mendukung
+                if (navigator.vibrate) navigator.vibrate(50);
+            } else {
+                snake.pop(); // Hapus ekor jika tidak makan
+            }
+        }
+
+        // --- Rendering & Animasi ---
+
+        function renderLoop() {
+            if (!isGameRunning && particles.length === 0) return; // Hemat resource saat game over
+            
+            // Bersihkan Canvas
+            ctx.fillStyle = '#0d1117';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Gambar Grid (Opsional untuk estetika retro)
+            ctx.strokeStyle = '#1f2937';
+            ctx.lineWidth = 0.5;
+            for (let i = 0; i < TILE_COUNT; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * GRID_SIZE, 0);
+                ctx.lineTo(i * GRID_SIZE, canvas.height);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(0, i * GRID_SIZE);
+                ctx.lineTo(canvas.width, i * GRID_SIZE);
+                ctx.stroke();
+            }
+
+            // Gambar Makanan
+            drawRect(food.x, food.y, '#ff3864');
+            // Efek glow pada makanan
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = "#ff3864";
+            ctx.fillStyle = "rgba(255, 56, 100, 0.4)";
+            ctx.fillRect(food.x * GRID_SIZE - 2, food.y * GRID_SIZE - 2, GRID_SIZE + 4, GRID_SIZE + 4);
+            ctx.shadowBlur = 0;
+
+            // Gambar Ular
+            snake.forEach((part, index) => {
+                const color = index === 0 ? '#bdffd9' : '#00ff9d'; // Kepala lebih terang
+                drawRect(part.x, part.y, color);
+                
+                // Mata Ular (hanya di kepala)
+                if (index === 0) {
+                    ctx.fillStyle = '#000';
+                    let eyeOffsetX = 0, eyeOffsetY = 0;
+                    if (dx === 1) eyeOffsetX = 4;
+                    if (dx === -1) eyeOffsetX = -4;
+                    if (dy === 1) eyeOffsetY = 4;
+                    if (dy === -1) eyeOffsetY = -4;
+                    
+                    ctx.fillRect(part.x * GRID_SIZE + 8 + eyeOffsetX, part.y * GRID_SIZE + 8 + eyeOffsetY, 4, 4);
+                }
+            });
+
+            // Update dan Gambar Partikel
+            updateParticles();
+
+            if (isGameRunning) requestAnimationFrame(renderLoop);
+        }
+
+        function drawRect(x, y, color) {
+            ctx.fillStyle = color;
+            // Gap kecil antar segmen agar terlihat seperti blok pixel
+            ctx.fillRect(x * GRID_SIZE + 1, y * GRID_SIZE + 1, GRID_SIZE - 2, GRID_SIZE - 2); 
+        }
+
+        function updateScore() {
+            document.getElementById('score').innerText = score;
+        }
+
+        // --- Sistem Partikel (Efek Ledakan) ---
+        function createParticles(x, y, color) {
+            for (let i = 0; i < 10; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    life: 1.0,
+                    color: color
+                });
+            }
+        }
+
+        function updateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.05;
+
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                } else {
+                    ctx.globalAlpha = p.life;
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x, p.y, 4, 4);
+                    ctx.globalAlpha = 1.0;
+                }
+            }
+        }
+
+        // --- Input Controls ---
+
+        function changeDirection(newDx, newDy) {
+            if (!isGameRunning) return;
+            
+            // Mencegah putar balik langsung (misal: lagi ke kanan, gak bisa langsung ke kiri)
+            if (dx + newDx === 0 && dy + newDy === 0) return;
+            
+            // Mencegah input spamming dalam satu frame
+            // (Sederhananya kita update variabel global langsung)
+            dx = newDx;
+            dy = newDy;
+            
+            playSound('move');
+        }
+
+        // Keyboard Listener
+        document.addEventListener('keydown', (e) => {
+            // Mencegah scroll saat main
+            if(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+                e.preventDefault();
+            }
+
+            if (e.key === ' ' && !isGameRunning) {
+                // Tombol Spasi untuk restart jika game over
+                if(!document.getElementById('start-screen').classList.contains('hidden')) startGame();
+                else if(!document.getElementById('game-over-screen').classList.contains('hidden')) resetGame();
+                return;
+            }
+
+            switch(e.key) {
+                case 'ArrowUp': changeDirection(0, -1); break;
+                case 'ArrowDown': changeDirection(0, 1); break;
+                case 'ArrowLeft': changeDirection(-1, 0); break;
+                case 'ArrowRight': changeDirection(1, 0); break;
+            }
+        });
+
+        // Mobile Controls Handler
+        window.handleMobileInput = function(key, event) {
+            if (event) event.preventDefault(); // Mencegah double tap zoom dll
+            if (event && navigator.vibrate) navigator.vibrate(10); // Haptic feedback tombol
+
+            switch(key) {
+                case 'ArrowUp': changeDirection(0, -1); break;
+                case 'ArrowDown': changeDirection(0, 1); break;
+                case 'ArrowLeft': changeDirection(-1, 0); break;
+                case 'ArrowRight': changeDirection(1, 0); break;
+            }
+        };
+
+    </script>
+</body>
+</html>
+
